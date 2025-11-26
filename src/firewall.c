@@ -69,7 +69,11 @@ int main(int argc, char **argv)
 	publish_data(&ring_buffer, argv[1]);
 
 	/* TODO: wait for child threads to finish execution*/
-	(void) threads;
+	int i = 0;
+	while(i < num_consumers){
+		pthread_join(thread_ids[i], NULL);
+		i++;
+	}
 
 	free(thread_ids);
 
