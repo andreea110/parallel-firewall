@@ -5,7 +5,7 @@
 
 #include "packet.h"
 #include "ring_buffer.h"
-// #include <pthread.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 
@@ -27,11 +27,10 @@ typedef struct log_t {
   FILE *out_file;
   pthread_mutex_t *file_mutex;
   pthread_barrier_t *barrier;
-  // arrays for double buffering
   buffer_t *buff_a;
   buffer_t *buff_b;
-  // the buffer to be write packets into
-  // int write_buffer;
+  buffer_t *active_buff;
+  int write_count;
 } log_t;
 
 typedef struct so_consumer_ctx_t {
