@@ -12,7 +12,8 @@ typedef struct heap_t {
   struct pack_t *packs;
   size_t size;
   size_t capacity;
-  pthread_mutex_t *heap_mutex;
+  pthread_mutex_t heap_mutex;
+  pthread_cond_t heap_full;
 } heap_t;
 
 typedef struct pack_t {

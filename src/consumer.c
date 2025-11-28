@@ -15,16 +15,15 @@ heap_t *min_heap_create(size_t capacity) {
   heap->packs = malloc(sizeof(struct pack_t) * (capacity + 1));
   heap->size = 1;
   heap->capacity = capacity + 1;
-  heap->heap_mutex = malloc(sizeof(pthread_mutex_t));
-  pthread_mutex_init(heap->heap_mutex, NULL);
+  pthread_mutex_init(&heap->heap_mutex, NULL);
+  pthread_cond_init(&heap->heap_full, NULL);
   return heap;
 }
 
 void heap_insert(heap_t *heap, struct pack_t pkt) {
-  pthread_mutex_lock(heap->heap_mutex);
-  if (heap->size == heap->capacity) {
-    pthread_mutex_unlock(heap->heap_mutex);
-    return;
+  pthread_mutex_lock(&heap->heap_mutex);
+  while (heap->size >= heap->capacity) {
+    pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
   }
   // insert a packet in a mih heap of packets based on timestamp
   heap->packs[heap->size] = pkt;
@@ -41,13 +40,11 @@ void heap_insert(heap_t *heap, struct pack_t pkt) {
     heap->packs[idx] = temp;
     idx = parent;
   }
-  pthread_mutex_unlock(heap->heap_mutex);
+  pthread_mutex_unlock(&heap->heap_mutex);
 }
 
 pack_t heap_extract_min(heap_t *heap) {
-
-  pthread_mutex_lock(heap->heap_mutex);
-
+  pthread_mutex_lock(&heap->heap_mutex);
   pack_t min_pack = heap->packs[1];
   heap->packs[1] = heap->packs[heap->size - 1];
   heap->size--;
@@ -75,7 +72,8 @@ pack_t heap_extract_min(heap_t *heap) {
     idx = smallest;
   }
 
-  pthread_mutex_unlock(heap->heap_mutex);
+  pthread_mutex_unlock(&heap->heap_mutex);
+  pthread_cond_signal(&heap->heap_full);
 
   return min_pack;
 }
