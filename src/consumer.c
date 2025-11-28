@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <unistd.h>
 
 #include "consumer.h"
@@ -9,31 +10,110 @@
 #include "ring_buffer.h"
 #include "utils.h"
 
-void consumer_thread(so_consumer_ctx_t *ctx) {
-  /* TODO: implement consumer thread */
-  // char packet[PKT_SZ];
+heap_t *min_heap_create(size_t capacity) {
+  heap_t *heap = malloc(sizeof(heap_t));
+  heap->packs = malloc(sizeof(struct pack_t) * (capacity + 1));
+  heap->size = 1;
+  heap->capacity = capacity + 1;
+  heap->heap_mutex = malloc(sizeof(pthread_mutex_t));
+  pthread_mutex_init(heap->heap_mutex, NULL);
+  return heap;
+}
 
+void heap_insert(heap_t *heap, struct pack_t pkt) {
+  pthread_mutex_lock(heap->heap_mutex);
+  if (heap->size == heap->capacity) {
+    pthread_mutex_unlock(heap->heap_mutex);
+    return;
+  }
+  // insert a packet in a mih heap of packets based on timestamp
+  heap->packs[heap->size] = pkt;
+  heap->size++;
+
+  int idx = heap->size - 1;
+  while (idx > 1) {
+    int parent = idx / 2;
+    if (heap->packs[parent].timestamp <= heap->packs[idx].timestamp) {
+      break;
+    }
+    struct pack_t temp = heap->packs[parent];
+    heap->packs[parent] = heap->packs[idx];
+    heap->packs[idx] = temp;
+    idx = parent;
+  }
+  pthread_mutex_unlock(heap->heap_mutex);
+}
+
+pack_t heap_extract_min(heap_t *heap) {
+
+  pthread_mutex_lock(heap->heap_mutex);
+
+  pack_t min_pack = heap->packs[1];
+  heap->packs[1] = heap->packs[heap->size - 1];
+  heap->size--;
+
+  int idx = 1;
+  while (1) {
+    int left = 2 * idx;
+    int right = 2 * idx + 1;
+    int smallest = idx;
+
+    if (left < heap->size &&
+        heap->packs[left].timestamp < heap->packs[smallest].timestamp) {
+      smallest = left;
+    }
+    if (right < heap->size &&
+        heap->packs[right].timestamp < heap->packs[smallest].timestamp) {
+      smallest = right;
+    }
+    if (smallest == idx) {
+      break;
+    }
+    struct pack_t temp = heap->packs[smallest];
+    heap->packs[smallest] = heap->packs[idx];
+    heap->packs[idx] = temp;
+    idx = smallest;
+  }
+
+  pthread_mutex_unlock(heap->heap_mutex);
+
+  return min_pack;
+}
+
+void wtrite_to_file(so_consumer_ctx_t *ctx, int number_of_packs) {
+  printf("Writing %d packs to file\n", number_of_packs);
+  pthread_mutex_lock(ctx->write_mutex);
+  for (int i = 0; i < number_of_packs && ctx->heap->size > 1; i++) {
+    pack_t min_pack = heap_extract_min(ctx->heap);
+    fprintf(ctx->out_file, "%s %016lx %lu\n", RES_TO_STR(min_pack.action),
+            min_pack.hash, min_pack.timestamp);
+  }
+  pthread_mutex_unlock(ctx->write_mutex);
+}
+
+void consumer_thread(so_consumer_ctx_t *ctx) {
   struct so_packet_t packet;
 
   while (1) {
     ssize_t ret = ring_buffer_dequeue(ctx->producer_rb, &packet, PKT_SZ);
     if (ret == -1) {
+      atomic_fetch_sub(ctx->threads_remaining, 1);
+      if (atomic_load(ctx->threads_remaining) == 0) {
+        wtrite_to_file(ctx, ctx->heap->size);
+      }
+
       break;
     }
-    // printf("Consumer got packet with timestamp %lu\n", packet.hdr.timestamp);
 
-    so_action_t action = process_packet(&packet);
-    unsigned long hash = packet_hash(&packet);
-    unsigned long timestamp = packet.hdr.timestamp;
+    pack_t pack;
+    pack.action = process_packet(&packet);
+    pack.hash = packet_hash(&packet);
+    pack.timestamp = packet.hdr.timestamp;
 
-    // char write_buffer[PKT_SZ];
-
-    pthread_mutex_lock(ctx->write_mutex);
-
-    fprintf(ctx->out_file, "%s %016lx %lu\n", RES_TO_STR(action), hash,
-            timestamp);
-
-    pthread_mutex_unlock(ctx->write_mutex);
+    if (ctx->heap->size == ctx->heap->capacity) {
+      wtrite_to_file(ctx, ctx->heap->size - ctx->num_consumers - 1);
+    }
+    heap_insert(ctx->heap, pack);
   }
 }
 
@@ -45,17 +125,21 @@ int create_consumers(pthread_t *tids, int num_consumers,
   pthread_mutex_t *mutex = malloc(sizeof(pthread_mutex_t));
   pthread_mutex_init(mutex, NULL);
 
+  // initialize the min heap
+  heap_t *heap = min_heap_create(64);
+  atomic_int *threads_remaining = malloc(sizeof(atomic_int));
+  *threads_remaining = num_consumers;
+
   for (int i = 0; i < num_consumers; i++) {
     so_consumer_ctx_t *ctx = malloc(sizeof(so_consumer_ctx_t));
     ctx->producer_rb = rb;
     ctx->out_file = out_file;
     ctx->write_mutex = mutex;
+    ctx->heap = heap;
+    ctx->threads_remaining = threads_remaining;
+    ctx->num_consumers = num_consumers;
 
     pthread_create(&tids[i], NULL, (void *)consumer_thread, (void *)ctx);
-
-    /*
-     * TODO: Launch consumer threads
-     **/
   }
 
   return num_consumers;

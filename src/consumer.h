@@ -5,12 +5,28 @@
 
 #include "packet.h"
 #include "ring_buffer.h"
-// #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
+
+typedef struct heap_t {
+  struct pack_t *packs;
+  size_t size;
+  size_t capacity;
+  pthread_mutex_t *heap_mutex;
+} heap_t;
+
+typedef struct pack_t {
+  so_action_t action;
+  unsigned long hash;
+  unsigned long timestamp;
+} pack_t;
 
 typedef struct so_consumer_ctx_t {
   struct so_ring_buffer_t *producer_rb;
   FILE *out_file;
+  heap_t *heap;
+  atomic_int *threads_remaining;
+  int num_consumers;
 
   /* TODO: add synchronization primitives for timestamp ordering */
   pthread_mutex_t *write_mutex;
