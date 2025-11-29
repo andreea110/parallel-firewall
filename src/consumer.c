@@ -27,11 +27,12 @@ heap_t *min_heap_create(size_t capacity, int num_threads) {
   return heap;
 }
 
-void heap_insert(heap_t *heap, struct pack_t pkt, int thread_idx) {
+void heap_insert(heap_t *heap, struct pack_t pkt) {
 
   // verific daca threadul curent a inserat nr maxim de pachete
   pthread_mutex_lock(&heap->thread_mutex);
-  while (heap->thread_fv_array[thread_idx] >= heap->thread_max_pkys_to_write) {
+  while (heap->thread_fv_array[pkt.thread_idx] >=
+         heap->thread_max_pkys_to_write) {
     pthread_cond_wait(&heap->thread_full, &heap->thread_mutex);
   }
   pthread_mutex_unlock(&heap->thread_mutex);
@@ -59,7 +60,7 @@ void heap_insert(heap_t *heap, struct pack_t pkt, int thread_idx) {
   pthread_mutex_unlock(&heap->heap_mutex);
 }
 
-pack_t heap_extract_min(heap_t *heap, int thread_idx) {
+pack_t heap_extract_min(heap_t *heap) {
   pthread_mutex_lock(&heap->heap_mutex);
   pack_t min_pack = heap->packs[1];
   heap->packs[1] = heap->packs[heap->size - 1];
@@ -89,7 +90,7 @@ pack_t heap_extract_min(heap_t *heap, int thread_idx) {
   }
   // decrementez numarul de pachete scrise de threadul curent
   pthread_mutex_lock(&heap->thread_mutex);
-  heap->thread_fv_array[thread_idx]--;
+  heap->thread_fv_array[min_pack.thread_idx]--;
   pthread_cond_signal(&heap->thread_full);
   pthread_mutex_unlock(&heap->thread_mutex);
 
@@ -102,7 +103,7 @@ pack_t heap_extract_min(heap_t *heap, int thread_idx) {
 void write_to_file(so_consumer_ctx_t *ctx, int number_of_packs) {
   pthread_mutex_lock(ctx->write_mutex);
   for (int i = 0; i < number_of_packs && ctx->heap->size > 1; i++) {
-    pack_t min_pack = heap_extract_min(ctx->heap, ctx->thread_idx);
+    pack_t min_pack = heap_extract_min(ctx->heap);
     fprintf(ctx->out_file, "%s %016lx %lu\n", RES_TO_STR(min_pack.action),
             min_pack.hash, min_pack.timestamp);
   }
@@ -127,11 +128,12 @@ void consumer_thread(so_consumer_ctx_t *ctx) {
     pack.action = process_packet(&packet);
     pack.hash = packet_hash(&packet);
     pack.timestamp = packet.hdr.timestamp;
+    pack.thread_idx = ctx->thread_idx;
 
+    heap_insert(ctx->heap, pack);
     if (ctx->heap->size == ctx->heap->capacity) {
       write_to_file(ctx, ctx->heap->size - ctx->num_consumers - 1);
     }
-    heap_insert(ctx->heap, pack, ctx->thread_idx);
   }
 }
 
@@ -161,16 +163,6 @@ int create_consumers(pthread_t *tids, int num_consumers,
 
     pthread_create(&tids[i], NULL, (void *)consumer_thread, (void *)ctx);
   }
-
-  /*fclose(out_file);
-  free(heap->packs);
-  pthread_mutex_destroy(&heap->heap_mutex);
-  pthread_cond_destroy(&heap->heap_full);
-  free(heap);
-
-  free(threads_remaining);
-  pthread_mutex_destroy(mutex);
-  free(mutex);*/
 
   return num_consumers;
 }

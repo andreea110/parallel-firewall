@@ -17,16 +17,19 @@ typedef struct heap_t {
   // campuri pt threads
   pthread_mutex_t thread_mutex;
   pthread_cond_t thread_full;
+
   int *thread_fv_array;
   int thread_max_pkys_to_write;
 
   int num_threads;
+
 } heap_t;
 
 typedef struct pack_t {
   so_action_t action;
   unsigned long hash;
   unsigned long timestamp;
+  int thread_idx;
 } pack_t;
 
 typedef struct so_consumer_ctx_t {
