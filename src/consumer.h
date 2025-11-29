@@ -8,6 +8,13 @@
 #include <stdatomic.h>
 #include <stdio.h>
 
+typedef struct write_t {
+  FILE *out_file;
+  pthread_mutex_t *write_mutex;
+  int number_of_packs;
+  atomic_int *threads_remaining;
+} write_t;
+
 typedef struct heap_t {
   struct pack_t *packs;
   size_t size;
@@ -19,9 +26,11 @@ typedef struct heap_t {
   pthread_cond_t thread_full;
 
   int *thread_fv_array;
-  int thread_max_pkys_to_write;
+  int thread_max_pks_to_write;
 
   int num_threads;
+  // cam pentru scrierea in fisier
+  write_t *write_ctx;
 
 } heap_t;
 
@@ -36,7 +45,7 @@ typedef struct so_consumer_ctx_t {
   struct so_ring_buffer_t *producer_rb;
   FILE *out_file;
   heap_t *heap;
-  atomic_int *threads_remaining;
+
   int num_consumers;
   int thread_idx;
 
@@ -49,5 +58,10 @@ typedef struct so_consumer_ctx_t {
 
 int create_consumers(pthread_t *tids, int num_consumers, so_ring_buffer_t *rb,
                      const char *out_filename);
+heap_t *min_heap_create(size_t capacity, int num_threads, write_t *write);
+void set_heap(heap_t *heap);
+void *write_to_file(heap_t *heap);
+write_t *create_write_struct(FILE *out_file, int number_of_packs,
+                             int num_threads);
 
 #endif /* __SO_CONSUMER_H__ */
