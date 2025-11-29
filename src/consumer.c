@@ -29,15 +29,15 @@ heap_t *min_heap_create(size_t capacity, int num_threads) {
 
 void heap_insert(heap_t *heap, struct pack_t pkt) {
 
+  pthread_mutex_lock(&heap->heap_mutex);
   // verific daca threadul curent a inserat nr maxim de pachete
-  pthread_mutex_lock(&heap->thread_mutex);
+  // pthread_mutex_lock(&heap->thread_mutex);
   while (heap->thread_fv_array[pkt.thread_idx] >=
          heap->thread_max_pkys_to_write) {
-    pthread_cond_wait(&heap->thread_full, &heap->thread_mutex);
+    pthread_cond_wait(&heap->thread_full, &heap->heap_mutex);
   }
-  pthread_mutex_unlock(&heap->thread_mutex);
+  // pthread_mutex_unlock(&heap->thread_mutex);
 
-  pthread_mutex_lock(&heap->heap_mutex);
   while (heap->size >= heap->capacity) {
     pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
   }
