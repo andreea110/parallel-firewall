@@ -14,6 +14,13 @@ typedef struct heap_t {
   size_t capacity;
   pthread_mutex_t heap_mutex;
   pthread_cond_t heap_full;
+  // campuri pt threads
+  pthread_mutex_t thread_mutex;
+  pthread_cond_t thread_full;
+  int *thread_fv_array;
+  int thread_max_pkys_to_write;
+
+  int num_threads;
 } heap_t;
 
 typedef struct pack_t {
@@ -28,9 +35,12 @@ typedef struct so_consumer_ctx_t {
   heap_t *heap;
   atomic_int *threads_remaining;
   int num_consumers;
+  int thread_idx;
 
   /* TODO: add synchronization primitives for timestamp ordering */
   pthread_mutex_t *write_mutex;
+  // pthread_mutex_t *threads_mutex;
+  // pthread_cond_t *threads_cond;
 
 } so_consumer_ctx_t;
 
