@@ -49,12 +49,10 @@ void heap_insert(heap_t *heap, struct pack_t pkt) {
 
   pthread_mutex_lock(&heap->heap_mutex);
   // verific daca threadul curent a inserat nr maxim de pachete
-  // pthread_mutex_lock(&heap->thread_mutex);
   while (heap->thread_fv_array[pkt.thread_idx] >=
          heap->thread_max_pks_to_write) {
     pthread_cond_wait(&heap->thread_full, &heap->heap_mutex);
   }
-  // pthread_mutex_unlock(&heap->thread_mutex);
 
   while (heap->size >= heap->capacity) {
     pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
@@ -74,12 +72,24 @@ void heap_insert(heap_t *heap, struct pack_t pkt) {
     heap->packs[idx] = temp;
     idx = parent;
   }
-
+  // semnalez ca am scris in heap
+  heap->thread_fv_array[pkt.thread_idx]++;
+  pthread_cond_signal(&heap->heap_full);
   pthread_mutex_unlock(&heap->heap_mutex);
 }
 
 pack_t heap_extract_min(heap_t *heap) {
-  pthread_mutex_lock(&heap->heap_mutex);
+
+  for (int i = 0; i < heap->num_threads; i++) {
+    while (heap->thread_fv_array[i] == 0 &&
+           atomic_load(heap->write_ctx->threads_remaining) > 0) {
+      pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
+    }
+    if (atomic_load(heap->write_ctx->threads_remaining) == 0) {
+      break;
+    }
+  }
+
   pack_t min_pack = heap->packs[1];
   heap->packs[1] = heap->packs[heap->size - 1];
   heap->size--;
@@ -90,11 +100,11 @@ pack_t heap_extract_min(heap_t *heap) {
     int right = 2 * idx + 1;
     int smallest = idx;
 
-    if (left < heap->size &&
+    if (left < (int)heap->size &&
         heap->packs[left].timestamp < heap->packs[smallest].timestamp) {
       smallest = left;
     }
-    if (right < heap->size &&
+    if (right < (int)heap->size &&
         heap->packs[right].timestamp < heap->packs[smallest].timestamp) {
       smallest = right;
     }
@@ -106,44 +116,45 @@ pack_t heap_extract_min(heap_t *heap) {
     heap->packs[idx] = temp;
     idx = smallest;
   }
-  // decrementez numarul de pachete scrise de threadul curent
+
   pthread_mutex_lock(&heap->thread_mutex);
   heap->thread_fv_array[min_pack.thread_idx]--;
   pthread_cond_signal(&heap->thread_full);
   pthread_mutex_unlock(&heap->thread_mutex);
 
-  pthread_mutex_unlock(&heap->heap_mutex);
-  pthread_cond_signal(&heap->heap_full);
-
   return min_pack;
 }
 
-void *write_to_file(heap_t *heap) {
+void *write_to_file(void *arg) {
+  heap_t *heap = (heap_t *)arg;
 
   while (1) {
-    if (atomic_load(heap->write_ctx->threads_remaining) == 0 &&
-        heap->size == 1) {
-      break;
-    }
     pthread_mutex_lock(&heap->heap_mutex);
 
-    while (heap->size == 1) {
-      pthread_mutex_unlock(&heap->heap_mutex);
-      // verific daca mai sunt threaduri active
-      if (atomic_load(heap->write_ctx->threads_remaining) == 0) {
-        return NULL;
-      }
-      usleep(100);
-      pthread_mutex_lock(&heap->heap_mutex);
+    // wait until heap has packets or all consumers finished
+    while (heap->size == 1 &&
+           atomic_load(heap->write_ctx->threads_remaining) > 0) {
+      pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
     }
-    if (heap->size > 1) {
 
-      // incerc sa imi scriu un pachet in fisier
+    // if no more consumers and heap is empty, exit
+    if (heap->size == 1 &&
+        atomic_load(heap->write_ctx->threads_remaining) == 0) {
+      pthread_mutex_unlock(&heap->heap_mutex);
+      break;
+    }
+
+    // extract packet while holding mutex
+    if (heap->size > 1) {
       pack_t min_pack = heap_extract_min(heap);
+      pthread_mutex_unlock(&heap->heap_mutex);
+
+      // write to file without holding heap mutex
       fprintf(heap->write_ctx->out_file, "%s %016lx %lu\n",
               RES_TO_STR(min_pack.action), min_pack.hash, min_pack.timestamp);
+    } else {
+      pthread_mutex_unlock(&heap->heap_mutex);
     }
-    pthread_mutex_unlock(&heap->heap_mutex);
   }
   return NULL;
 }
@@ -155,9 +166,7 @@ void consumer_thread(so_consumer_ctx_t *ctx) {
     ssize_t ret = ring_buffer_dequeue(ctx->producer_rb, &packet, PKT_SZ);
     if (ret == -1) {
       atomic_fetch_sub(ctx->heap->write_ctx->threads_remaining, 1);
-      /*if (atomic_load(ctx->threads_remaining) == 0) {
-        write_to_file(ctx, ctx->heap->size - 1);
-      }*/
+      pthread_cond_signal(&ctx->heap->heap_full);
       break;
     }
 

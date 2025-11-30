@@ -60,7 +60,7 @@ int create_consumers(pthread_t *tids, int num_consumers, so_ring_buffer_t *rb,
                      const char *out_filename);
 heap_t *min_heap_create(size_t capacity, int num_threads, write_t *write);
 void set_heap(heap_t *heap);
-void *write_to_file(heap_t *heap);
+void *write_to_file(void *arg);
 write_t *create_write_struct(FILE *out_file, int number_of_packs,
                              int num_threads);
 

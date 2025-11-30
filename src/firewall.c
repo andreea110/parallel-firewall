@@ -56,18 +56,8 @@ int main(int argc, char **argv) {
     exit(EXIT_FAILURE);
   }
 
-  thread_ids = calloc(num_consumers, sizeof(pthread_t));
-  DIE(thread_ids == NULL, "calloc pthread_t");
-
-  /* create consumer threads */
-  threads = create_consumers(thread_ids, num_consumers, &ring_buffer, argv[2]);
-
-  /* start publishing data */
-  publish_data(&ring_buffer, argv[1]);
-
   // aloc memorie pt thread ul de scriere
-  pthread_t *thread_writer = malloc(sizeof(pthread_t));
-  DIE(thread_writer == NULL, "malloc thread_writer");
+  pthread_t thread_writer;
 
   // create write struct pentru heap
   int num_packs_to_write = 16;
@@ -80,9 +70,18 @@ int main(int argc, char **argv) {
   set_heap(heap_str);
 
   /* create a thread for writing remaining data to file */
-  int ret = pthread_create(thread_writer, NULL, (void *)write_to_file,
+  int ret = pthread_create(&thread_writer, NULL, (void *)write_to_file,
                            (void *)heap_str);
   DIE(ret != 0, "pthread_create writer");
+
+  thread_ids = calloc(num_consumers, sizeof(pthread_t));
+  DIE(thread_ids == NULL, "calloc pthread_t");
+
+  /* create consumer threads */
+  threads = create_consumers(thread_ids, num_consumers, &ring_buffer, argv[2]);
+
+  /* start publishing data */
+  publish_data(&ring_buffer, argv[1]);
 
   /* TODO: wait for child threads to finish execution*/
   int i = 0;
@@ -90,7 +89,7 @@ int main(int argc, char **argv) {
     pthread_join(thread_ids[i], NULL);
     i++;
   }
-  pthread_join(*thread_writer, NULL);
+  pthread_join(thread_writer, NULL);
 
   free(thread_ids);
 
