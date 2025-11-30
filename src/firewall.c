@@ -56,20 +56,21 @@ int main(int argc, char **argv) {
     exit(EXIT_FAILURE);
   }
 
-  // aloc memorie pt thread ul de scriere
+  int heap_size = 4 * num_consumers;
+
+  // thread ul de scriere
   pthread_t thread_writer;
 
-  // create write struct pentru heap
-  int num_packs_to_write = 16;
+  // creez structura pt scriere in fisier
+  int num_packs_to_write = heap_size / 4;
   FILE *out_file = fopen(argv[2], "w");
   write_t *write =
       create_write_struct(out_file, num_packs_to_write, num_consumers);
 
   // creez heap ul
-  heap_t *heap_str = min_heap_create(64, num_consumers, write);
+  heap_t *heap_str = min_heap_create(heap_size, num_consumers, write);
   set_heap(heap_str);
 
-  /* create a thread for writing remaining data to file */
   int ret = pthread_create(&thread_writer, NULL, (void *)write_to_file,
                            (void *)heap_str);
   DIE(ret != 0, "pthread_create writer");
@@ -83,9 +84,8 @@ int main(int argc, char **argv) {
   /* start publishing data */
   publish_data(&ring_buffer, argv[1]);
 
-  /* TODO: wait for child threads to finish execution*/
   int i = 0;
-  while (i < num_consumers) {
+  while (i < threads) {
     pthread_join(thread_ids[i], NULL);
     i++;
   }

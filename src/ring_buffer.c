@@ -21,18 +21,13 @@ int ring_buffer_init(so_ring_buffer_t *ring, size_t cap) {
 }
 
 ssize_t ring_buffer_enqueue(so_ring_buffer_t *ring, void *data, size_t size) {
-  /* TODO: implement ring_buffer_enqueue */
   pthread_mutex_lock(&ring->write_mutex);
   while ((ring->write_pos + size) % ring->cap == ring->read_pos) {
     pthread_cond_wait(&ring->can_write, &ring->write_mutex);
   }
   memcpy(ring->data + ring->write_pos, data, size);
 
-  // size_t packet_index = ring->write_pos;
-  // ring->seq_array[packet_index] = ring->next_seq++;
-
   ring->write_pos = (ring->write_pos + size) % (ring->cap);
-  // ring->len += size;
   pthread_mutex_unlock(&ring->write_mutex);
   pthread_cond_signal(&ring->can_read);
 
@@ -40,8 +35,6 @@ ssize_t ring_buffer_enqueue(so_ring_buffer_t *ring, void *data, size_t size) {
 }
 
 ssize_t ring_buffer_dequeue(so_ring_buffer_t *ring, void *data, size_t size) {
-  /* TODO: Implement ring_buffer_dequeue */
-
   pthread_mutex_lock(&ring->read_mutex);
 
   if (ring->stopped && (ring->read_pos == ring->write_pos)) {
@@ -63,7 +56,6 @@ ssize_t ring_buffer_dequeue(so_ring_buffer_t *ring, void *data, size_t size) {
   memcpy(data, ring->data + ring->read_pos, size);
 
   ring->read_pos = (ring->read_pos + size) % (ring->cap);
-  // ring->len -= size;
   pthread_mutex_unlock(&ring->read_mutex);
   pthread_cond_signal(&ring->can_write);
 
@@ -71,7 +63,6 @@ ssize_t ring_buffer_dequeue(so_ring_buffer_t *ring, void *data, size_t size) {
 }
 
 void ring_buffer_destroy(so_ring_buffer_t *ring) {
-  /* TODO: Implement ring_buffer_destroy */
   free(ring->data);
   pthread_mutex_destroy(&ring->read_mutex);
   pthread_mutex_destroy(&ring->write_mutex);
@@ -80,9 +71,6 @@ void ring_buffer_destroy(so_ring_buffer_t *ring) {
 }
 
 void ring_buffer_stop(so_ring_buffer_t *ring) {
-  /* TODO: Implement ring_buffer_stop */
-  // pthread_mutex_lock(&ring->mutex);
   ring->stopped = 1;
   pthread_cond_broadcast(&ring->can_read);
-  // pthread_mutex_unlock(&ring->mutex);
 }

@@ -26,6 +26,7 @@ typedef struct heap_t {
   pthread_cond_t thread_full;
 
   int *thread_fv_array;
+  int *thread_finished;
   int thread_max_pks_to_write;
 
   int num_threads;
@@ -51,8 +52,6 @@ typedef struct so_consumer_ctx_t {
 
   /* TODO: add synchronization primitives for timestamp ordering */
   pthread_mutex_t *write_mutex;
-  // pthread_mutex_t *threads_mutex;
-  // pthread_cond_t *threads_cond;
 
 } so_consumer_ctx_t;
 

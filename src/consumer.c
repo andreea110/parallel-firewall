@@ -38,6 +38,7 @@ heap_t *min_heap_create(size_t capacity, int num_threads, write_t *write) {
   pthread_cond_init(&heap->thread_full, NULL);
   pthread_mutex_init(&heap->thread_mutex, NULL);
   heap->thread_fv_array = calloc(num_threads, sizeof(int));
+  heap->thread_finished = calloc(num_threads, sizeof(int));
   heap->thread_max_pks_to_write = capacity / num_threads;
   heap->num_threads = num_threads;
   heap->write_ctx = write;
@@ -57,7 +58,7 @@ void heap_insert(heap_t *heap, struct pack_t pkt) {
   while (heap->size >= heap->capacity) {
     pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
   }
-  // insert a packet in a mih heap of packets based on timestamp
+
   heap->packs[heap->size] = pkt;
   heap->size++;
 
@@ -125,33 +126,60 @@ pack_t heap_extract_min(heap_t *heap) {
   return min_pack;
 }
 
+static int can_write_packet(heap_t *heap) {
+  // verific daca toate threadurile active au cel putin un pachet in heap,
+  // daca un thread are 0 pachete, se poate sa proceseze unul cu timestamp mai
+  // mic
+  int remaining = atomic_load(heap->write_ctx->threads_remaining);
+  if (remaining == 0) {
+    return 1; // toate threadurile au terminat, e safe sa scriu
+  }
+
+  for (int i = 0; i < heap->num_threads; i++) {
+    // ignor thread urile care au terminat
+    if (heap->thread_finished[i]) {
+      continue;
+    }
+    if (heap->thread_fv_array[i] == 0) {
+      return 0; // thread ul i nu are pachete in heap
+    }
+  }
+  return 1;
+}
+
 void *write_to_file(void *arg) {
   heap_t *heap = (heap_t *)arg;
 
   while (1) {
     pthread_mutex_lock(&heap->heap_mutex);
 
-    // wait until heap has packets or all consumers finished
+    // astept pana cand heap ul are cel putin un pachet
     while (heap->size == 1 &&
            atomic_load(heap->write_ctx->threads_remaining) > 0) {
       pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
     }
 
-    // if no more consumers and heap is empty, exit
+    // daca nu mai sunt thread uri active si heap ul e gol, am terminat
     if (heap->size == 1 &&
         atomic_load(heap->write_ctx->threads_remaining) == 0) {
       pthread_mutex_unlock(&heap->heap_mutex);
       break;
     }
 
-    // extract packet while holding mutex
     if (heap->size > 1) {
+
+      if (!can_write_packet(heap)) {
+        pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
+        pthread_mutex_unlock(&heap->heap_mutex);
+        continue;
+      }
+
       pack_t min_pack = heap_extract_min(heap);
       pthread_mutex_unlock(&heap->heap_mutex);
 
-      // write to file without holding heap mutex
       fprintf(heap->write_ctx->out_file, "%s %016lx %lu\n",
               RES_TO_STR(min_pack.action), min_pack.hash, min_pack.timestamp);
+      fflush(heap->write_ctx->out_file);
     } else {
       pthread_mutex_unlock(&heap->heap_mutex);
     }
@@ -165,6 +193,9 @@ void consumer_thread(so_consumer_ctx_t *ctx) {
   while (1) {
     ssize_t ret = ring_buffer_dequeue(ctx->producer_rb, &packet, PKT_SZ);
     if (ret == -1) {
+      pthread_mutex_lock(&ctx->heap->heap_mutex);
+      ctx->heap->thread_finished[ctx->thread_idx] = 1;
+      pthread_mutex_unlock(&ctx->heap->heap_mutex);
       atomic_fetch_sub(ctx->heap->write_ctx->threads_remaining, 1);
       pthread_cond_signal(&ctx->heap->heap_full);
       break;
@@ -186,7 +217,7 @@ int create_consumers(pthread_t *tids, int num_consumers,
   pthread_mutex_t *mutex = malloc(sizeof(pthread_mutex_t));
   pthread_mutex_init(mutex, NULL);
 
-  FILE *out_file = fopen(out_filename, "w");
+  (void)out_filename;
 
   for (int i = 0; i < num_consumers; i++) {
     so_consumer_ctx_t *ctx = malloc(sizeof(so_consumer_ctx_t));
