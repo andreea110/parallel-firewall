@@ -8,20 +8,20 @@
 #include <sys/types.h>
 
 typedef struct so_ring_buffer_t {
-  char *data;
+	char *data;
 
-  size_t read_pos;
-  size_t write_pos;
+	size_t read_pos;
+	size_t write_pos;
 
-  size_t len;
-  size_t cap;
+	size_t len;
+	size_t cap;
 
-  pthread_mutex_t write_mutex;
-  pthread_mutex_t read_mutex;
-  pthread_cond_t can_write;
+	pthread_mutex_t write_mutex;
+	pthread_mutex_t read_mutex;
+	pthread_cond_t can_write;
 
-  int stopped;
-  pthread_cond_t can_read;
+	int stopped;
+	pthread_cond_t can_read;
 
 } so_ring_buffer_t;
 
