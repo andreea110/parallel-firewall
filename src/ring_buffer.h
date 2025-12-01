@@ -16,18 +16,11 @@ typedef struct so_ring_buffer_t {
   size_t len;
   size_t cap;
 
-  /* TODO: Add syncronization primitives */
-  // unsigned int next_seq;
-
-  // pthread_mutex_t read_mutex;
-  // pthread_mutex_t write_mutex;
   pthread_mutex_t write_mutex;
   pthread_mutex_t read_mutex;
   pthread_cond_t can_write;
 
   int stopped;
-  // unsigned int *seq_array;
-
   pthread_cond_t can_read;
 
 } so_ring_buffer_t;

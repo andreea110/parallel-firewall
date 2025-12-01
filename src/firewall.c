@@ -57,17 +57,13 @@ int main(int argc, char **argv) {
   }
 
   int heap_size = 4 * num_consumers;
-
-  // thread ul de scriere
   pthread_t thread_writer;
 
-  // creez structura pt scriere in fisier
   int num_packs_to_write = heap_size / 4;
   FILE *out_file = fopen(argv[2], "w");
   write_t *write =
       create_write_struct(out_file, num_packs_to_write, num_consumers);
 
-  // creez heap ul
   heap_t *heap_str = min_heap_create(heap_size, num_consumers, write);
   set_heap(heap_str);
 

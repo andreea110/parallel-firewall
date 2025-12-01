@@ -21,7 +21,6 @@ typedef struct heap_t {
   size_t capacity;
   pthread_mutex_t heap_mutex;
   pthread_cond_t heap_full;
-  // campuri pt threads
   pthread_mutex_t thread_mutex;
   pthread_cond_t thread_full;
 
@@ -30,7 +29,6 @@ typedef struct heap_t {
   int thread_max_pks_to_write;
 
   int num_threads;
-  // cam pentru scrierea in fisier
   write_t *write_ctx;
 
 } heap_t;
@@ -50,7 +48,6 @@ typedef struct so_consumer_ctx_t {
   int num_consumers;
   int thread_idx;
 
-  /* TODO: add synchronization primitives for timestamp ordering */
   pthread_mutex_t *write_mutex;
 
 } so_consumer_ctx_t;

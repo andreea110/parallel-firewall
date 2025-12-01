@@ -49,7 +49,6 @@ heap_t *min_heap_create(size_t capacity, int num_threads, write_t *write) {
 void heap_insert(heap_t *heap, struct pack_t pkt) {
 
   pthread_mutex_lock(&heap->heap_mutex);
-  // verific daca threadul curent a inserat nr maxim de pachete
   while (heap->thread_fv_array[pkt.thread_idx] >=
          heap->thread_max_pks_to_write) {
     pthread_cond_wait(&heap->thread_full, &heap->heap_mutex);
@@ -73,7 +72,6 @@ void heap_insert(heap_t *heap, struct pack_t pkt) {
     heap->packs[idx] = temp;
     idx = parent;
   }
-  // semnalez ca am scris in heap
   heap->thread_fv_array[pkt.thread_idx]++;
   pthread_cond_signal(&heap->heap_full);
   pthread_mutex_unlock(&heap->heap_mutex);
@@ -127,21 +125,17 @@ pack_t heap_extract_min(heap_t *heap) {
 }
 
 static int can_write_packet(heap_t *heap) {
-  // verific daca toate threadurile active au cel putin un pachet in heap,
-  // daca un thread are 0 pachete, se poate sa proceseze unul cu timestamp mai
-  // mic
   int remaining = atomic_load(heap->write_ctx->threads_remaining);
   if (remaining == 0) {
-    return 1; // toate threadurile au terminat, e safe sa scriu
+    return 1;
   }
 
   for (int i = 0; i < heap->num_threads; i++) {
-    // ignor thread urile care au terminat
     if (heap->thread_finished[i]) {
       continue;
     }
     if (heap->thread_fv_array[i] == 0) {
-      return 0; // thread ul i nu are pachete in heap
+      return 0;
     }
   }
   return 1;
@@ -153,13 +147,11 @@ void *write_to_file(void *arg) {
   while (1) {
     pthread_mutex_lock(&heap->heap_mutex);
 
-    // astept pana cand heap ul are cel putin un pachet
     while (heap->size == 1 &&
            atomic_load(heap->write_ctx->threads_remaining) > 0) {
       pthread_cond_wait(&heap->heap_full, &heap->heap_mutex);
     }
 
-    // daca nu mai sunt thread uri active si heap ul e gol, am terminat
     if (heap->size == 1 &&
         atomic_load(heap->write_ctx->threads_remaining) == 0) {
       pthread_mutex_unlock(&heap->heap_mutex);

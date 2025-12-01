@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 #include "ring_buffer.h"
-// #include "packet.h"
 #include <stdlib.h>
 
 int ring_buffer_init(so_ring_buffer_t *ring, size_t cap) {
-  /* TODO: implement ring_buffer_init */
   ring->data = malloc(cap);
   ring->read_pos = 0;
   ring->write_pos = 0;
