@@ -19,8 +19,8 @@ void set_heap(heap_t *heap)
 write_t *create_write_struct(FILE *out_file, int number_of_packs, int num_threads)
 {
 	write_t *write = malloc(sizeof(write_t));
-	write->out_file = out_file;
 
+	write->out_file = out_file;
 	write->number_of_packs = number_of_packs;
 	write->write_mutex = malloc(sizeof(pthread_mutex_t));
 	pthread_mutex_init(write->write_mutex, NULL);
@@ -208,6 +208,7 @@ int create_consumers(pthread_t *tids, int num_consumers, struct so_ring_buffer_t
 
 	for (int i = 0; i < num_consumers; i++) {
 		so_consumer_ctx_t *ctx = malloc(sizeof(so_consumer_ctx_t));
+
 		ctx->producer_rb = rb;
 		ctx->write_mutex = mutex;
 		ctx->heap = HEAP;
