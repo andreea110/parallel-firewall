@@ -30,7 +30,6 @@ typedef struct heap_t {
 
 	int num_threads;
 	write_t *write_ctx;
-
 } heap_t;
 
 typedef struct pack_t {
@@ -49,7 +48,6 @@ typedef struct so_consumer_ctx_t {
 	int thread_idx;
 
 	pthread_mutex_t *write_mutex;
-
 } so_consumer_ctx_t;
 
 int create_consumers(pthread_t *tids, int num_consumers, so_ring_buffer_t *rb, const char *out_filename);

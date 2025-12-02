@@ -162,7 +162,8 @@ void *write_to_file(void *arg)
 
 			pthread_mutex_unlock(&heap->heap_mutex);
 
-			fprintf(heap->write_ctx->out_file, "%s %016lx %lu\n", RES_TO_STR(min_pack.action), min_pack.hash, min_pack.timestamp);
+			fprintf(heap->write_ctx->out_file, "%s %016lx %lu\n", RES_TO_STR(min_pack.action), 
+			min_pack.hash, min_pack.timestamp);
 			fflush(heap->write_ctx->out_file);
 		} else {
 			pthread_mutex_unlock(&heap->heap_mutex);
