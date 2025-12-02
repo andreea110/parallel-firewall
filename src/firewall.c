@@ -66,9 +66,11 @@ int main(int argc, char **argv)
 	write_t *write = create_write_struct(out_file, num_packs_to_write, num_consumers);
 
 	heap_t *heap_str = min_heap_create(heap_size, num_consumers, write);
+
 	set_heap(heap_str);
 
 	int ret = pthread_create(&thread_writer, NULL, (void *) write_to_file, (void *) heap_str);
+
 	DIE(ret != 0, "pthread_create writer");
 
 	thread_ids = calloc(num_consumers, sizeof(pthread_t));
@@ -81,6 +83,7 @@ int main(int argc, char **argv)
 	publish_data(&ring_buffer, argv[1]);
 
 	int i = 0;
+
 	while (i < threads) {
 		pthread_join(thread_ids[i], NULL);
 		i++;

@@ -22,9 +22,8 @@ int ring_buffer_init(so_ring_buffer_t *ring, size_t cap)
 ssize_t ring_buffer_enqueue(so_ring_buffer_t *ring, void *data, size_t size)
 {
 	pthread_mutex_lock(&ring->write_mutex);
-	while ((ring->write_pos + size) % ring->cap == ring->read_pos) {
+	while ((ring->write_pos + size) % ring->cap == ring->read_pos)
 		pthread_cond_wait(&ring->can_write, &ring->write_mutex);
-	}
 	memcpy(ring->data + ring->write_pos, data, size);
 
 	ring->write_pos = (ring->write_pos + size) % (ring->cap);
